@@ -52,50 +52,77 @@ public class QRDetectionResult {
     /** 타임스탬프 (System.currentTimeMillis()) */
     private final long timestampMs;
 
+    /**
+     * QR 코드 디코딩(문자열 추출)에 걸린 시간 (밀리초).
+     * ZXing decode() 호출 구간만 측정한다.
+     */
+    private final long qrDecodingTimeMs;
+
+    /**
+     * 네 꼭짓점(ResultPoint) 좌표를 확정하는 데 걸린 시간 (밀리초).
+     * 스케일 보정·중심 계산·각도 계산 등 buildResult() 구간을 측정한다.
+     */
+    private final long cornerDetectionTimeMs;
+
+    /**
+     * 전체 감지 소요 시간 (밀리초).
+     * = 전처리 + 디코딩 + 좌표 계산의 합산.
+     */
+    private final long totalDetectionTimeMs;
+
     /** 이미지 해상도 */
     private final int imageWidth;
     private final int imageHeight;
 
     @JsonCreator
     public QRDetectionResult(
-            @JsonProperty("imageSource")     String imageSource,
-            @JsonProperty("qrData")          String qrData,
-            @JsonProperty("cornerX")         float[] cornerX,
-            @JsonProperty("cornerY")         float[] cornerY,
-            @JsonProperty("centerX")         double centerX,
-            @JsonProperty("centerY")         double centerY,
-            @JsonProperty("rotationAngleDeg") double rotationAngleDeg,
-            @JsonProperty("estimatedSizePx") double estimatedSizePx,
-            @JsonProperty("timestampMs")     long   timestampMs,
-            @JsonProperty("imageWidth")      int    imageWidth,
-            @JsonProperty("imageHeight")     int    imageHeight) {
+            @JsonProperty("imageSource")        String  imageSource,
+            @JsonProperty("qrData")             String  qrData,
+            @JsonProperty("cornerX")            float[] cornerX,
+            @JsonProperty("cornerY")            float[] cornerY,
+            @JsonProperty("centerX")            double  centerX,
+            @JsonProperty("centerY")            double  centerY,
+            @JsonProperty("rotationAngleDeg")   double  rotationAngleDeg,
+            @JsonProperty("estimatedSizePx")    double  estimatedSizePx,
+            @JsonProperty("timestampMs")        long    timestampMs,
+            @JsonProperty("qrDecodingTimeMs")   long    qrDecodingTimeMs,
+            @JsonProperty("cornerDetectionTimeMs") long cornerDetectionTimeMs,
+            @JsonProperty("totalDetectionTimeMs")  long totalDetectionTimeMs,
+            @JsonProperty("imageWidth")         int     imageWidth,
+            @JsonProperty("imageHeight")        int     imageHeight) {
 
-        this.imageSource      = imageSource;
-        this.qrData           = qrData;
-        this.cornerX          = cornerX != null ? cornerX.clone() : new float[0];
-        this.cornerY          = cornerY != null ? cornerY.clone() : new float[0];
-        this.centerX          = centerX;
-        this.centerY          = centerY;
-        this.rotationAngleDeg = rotationAngleDeg;
-        this.estimatedSizePx  = estimatedSizePx;
-        this.timestampMs      = timestampMs;
-        this.imageWidth       = imageWidth;
-        this.imageHeight      = imageHeight;
+        this.imageSource           = imageSource;
+        this.qrData                = qrData;
+        this.cornerX               = cornerX != null ? cornerX.clone() : new float[0];
+        this.cornerY               = cornerY != null ? cornerY.clone() : new float[0];
+        this.centerX               = centerX;
+        this.centerY               = centerY;
+        this.rotationAngleDeg      = rotationAngleDeg;
+        this.estimatedSizePx       = estimatedSizePx;
+        this.timestampMs           = timestampMs;
+        this.qrDecodingTimeMs      = qrDecodingTimeMs;
+        this.cornerDetectionTimeMs = cornerDetectionTimeMs;
+        this.totalDetectionTimeMs  = totalDetectionTimeMs;
+        this.imageWidth            = imageWidth;
+        this.imageHeight           = imageHeight;
     }
 
     /* ── Getters ──────────────────────────────────────────── */
 
-    public String getImageSource()      { return imageSource; }
-    public String getQrData()           { return qrData; }
-    public float[] getCornerX()         { return cornerX.clone(); }
-    public float[] getCornerY()         { return cornerY.clone(); }
-    public double getCenterX()          { return centerX; }
-    public double getCenterY()          { return centerY; }
-    public double getRotationAngleDeg() { return rotationAngleDeg; }
-    public double getEstimatedSizePx()  { return estimatedSizePx; }
-    public long   getTimestampMs()      { return timestampMs; }
-    public int    getImageWidth()       { return imageWidth; }
-    public int    getImageHeight()      { return imageHeight; }
+    public String  getImageSource()           { return imageSource; }
+    public String  getQrData()                { return qrData; }
+    public float[] getCornerX()               { return cornerX.clone(); }
+    public float[] getCornerY()               { return cornerY.clone(); }
+    public double  getCenterX()               { return centerX; }
+    public double  getCenterY()               { return centerY; }
+    public double  getRotationAngleDeg()      { return rotationAngleDeg; }
+    public double  getEstimatedSizePx()       { return estimatedSizePx; }
+    public long    getTimestampMs()           { return timestampMs; }
+    public long    getQrDecodingTimeMs()      { return qrDecodingTimeMs; }
+    public long    getCornerDetectionTimeMs() { return cornerDetectionTimeMs; }
+    public long    getTotalDetectionTimeMs()  { return totalDetectionTimeMs; }
+    public int     getImageWidth()            { return imageWidth; }
+    public int     getImageHeight()           { return imageHeight; }
 
     /**
      * 화면 내 정규화 중심 좌표 (0.0 ~ 1.0).
@@ -110,7 +137,9 @@ public class QRDetectionResult {
     @Override
     public String toString() {
         return String.format(
-            "QRDetectionResult{data='%s', center=(%.1f,%.1f), angle=%.2f°, size=%.1fpx, ts=%d}",
-            qrData, centerX, centerY, rotationAngleDeg, estimatedSizePx, timestampMs);
+            "QRDetectionResult{data='%s', center=(%.1f,%.1f), angle=%.2f°, size=%.1fpx, " +
+            "total=%dms (decode=%dms, corner=%dms), ts=%d}",
+            qrData, centerX, centerY, rotationAngleDeg, estimatedSizePx,
+            totalDetectionTimeMs, qrDecodingTimeMs, cornerDetectionTimeMs, timestampMs);
     }
 }

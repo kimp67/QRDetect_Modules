@@ -132,6 +132,9 @@ public class QRCodeDetector {
     public QRDetectionResult detect(BufferedImage image, String imageSource) {
         if (image == null) return null;
 
+        // ── 전체 감지 시작 시간 ──
+        long totalStart = System.currentTimeMillis();
+
         int origW = image.getWidth();
         int origH = image.getHeight();
 
@@ -142,6 +145,9 @@ public class QRCodeDetector {
         BufferedImage processImage = prepareImage(rgbImage);
         double scaleFactor = (processImage == rgbImage) ? 1.0 :
                 (double) processImage.getWidth() / origW;
+
+        // ── QR 디코딩(문자열 추출) 시간 측정 시작 ──
+        long decodeStart = System.currentTimeMillis();
 
         // 1차 시도: 원본 방향
         Result result = tryDecode(processImage);
@@ -162,12 +168,27 @@ public class QRCodeDetector {
             }
         }
 
+        // ── QR 디코딩 소요 시간 확정 ──
+        long qrDecodingTimeMs = System.currentTimeMillis() - decodeStart;
+
         if (result == null) {
             log.debug("No QR code found in: {}", imageSource);
             return null;
         }
 
-        return buildResult(result, imageSource, origW, origH, scaleFactor);
+        // ── 4개 코너포인트 좌표 계산 시간 측정 시작 ──
+        long cornerStart = System.currentTimeMillis();
+
+        QRDetectionResult detectionResult =
+                buildResult(result, imageSource, origW, origH, scaleFactor,
+                            qrDecodingTimeMs, cornerStart, totalStart);
+
+        log.debug("Detection timing: total={}ms, decode={}ms, corner={}ms",
+                detectionResult.getTotalDetectionTimeMs(),
+                detectionResult.getQrDecodingTimeMs(),
+                detectionResult.getCornerDetectionTimeMs());
+
+        return detectionResult;
     }
 
     /* ── 내부 메서드: 전처리 ─────────────────────────────────── */
@@ -315,20 +336,30 @@ public class QRCodeDetector {
      * points[0] = bottom-left
      * points[1] = top-left
      * points[2] = top-right
+     *
+     * @param qrDecodingTimeMs QR 디코딩(ZXing decode 호출)에 걸린 시간 (ms)
+     * @param cornerStart      코너포인트 좌표 계산 시작 시점 (currentTimeMillis)
+     * @param totalStart       전체 감지 시작 시점 (currentTimeMillis)
      */
     private QRDetectionResult buildResult(Result zxResult,
                                           String imageSource,
                                           int origW, int origH,
-                                          double scaleFactor) {
+                                          double scaleFactor,
+                                          long qrDecodingTimeMs,
+                                          long cornerStart,
+                                          long totalStart) {
         ResultPoint[] pts = zxResult.getResultPoints();
 
         // pts 가 null 이거나 3점 미만인 경우 부분 복원 시도
         if (pts == null || pts.length < 3) {
             log.debug("Result points insufficient ({}), attempting coordinate estimation",
                       pts == null ? 0 : pts.length);
-            // pts 가 없으면 중심 좌표를 이미지 중앙값으로 추정
-            double estimatedCx = origW / 2.0;
-            double estimatedCy = origH / 2.0;
+            long now = System.currentTimeMillis();
+            long cornerDetectionTimeMs = now - cornerStart;
+            long totalDetectionTimeMs  = now - totalStart;
+
+            double estimatedCx   = origW / 2.0;
+            double estimatedCy   = origH / 2.0;
             double estimatedSize = Math.min(origW, origH) * 0.2;
             float[] fallbackX = {(float)estimatedCx};
             float[] fallbackY = {(float)estimatedCy};
@@ -337,7 +368,10 @@ public class QRCodeDetector {
                     fallbackX, fallbackY,
                     estimatedCx, estimatedCy,
                     0.0, estimatedSize,
-                    System.currentTimeMillis(),
+                    now,
+                    qrDecodingTimeMs,
+                    cornerDetectionTimeMs,
+                    totalDetectionTimeMs,
                     origW, origH);
         }
 
@@ -375,10 +409,17 @@ public class QRCodeDetector {
         // top-left ~ top-right 간 거리 (픽셀)
         double sizePx = Math.hypot(dx, dy);
 
-        log.debug("QR detected: data='{}', center=({},{}), angle={}°, size={}px",
+        // ── 4개 코너포인트 좌표 계산 소요 시간 확정 ──
+        long now = System.currentTimeMillis();
+        long cornerDetectionTimeMs = now - cornerStart;
+        long totalDetectionTimeMs  = now - totalStart;
+
+        log.debug("QR detected: data='{}', center=({},{}), angle={}°, size={}px, " +
+                  "timing: total={}ms, decode={}ms, corner={}ms",
                 zxResult.getText(),
                 String.format("%.1f", centerX), String.format("%.1f", centerY),
-                String.format("%.2f", rotationDeg), String.format("%.1f", sizePx));
+                String.format("%.2f", rotationDeg), String.format("%.1f", sizePx),
+                totalDetectionTimeMs, qrDecodingTimeMs, cornerDetectionTimeMs);
 
         return new QRDetectionResult(
                 imageSource,
@@ -387,7 +428,10 @@ public class QRCodeDetector {
                 centerX, centerY,
                 rotationDeg,
                 sizePx,
-                System.currentTimeMillis(),
+                now,
+                qrDecodingTimeMs,
+                cornerDetectionTimeMs,
+                totalDetectionTimeMs,
                 origW, origH
         );
     }
